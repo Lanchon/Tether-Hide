@@ -1,0 +1,13 @@
+Tether Hide
+Copyright 2026 the Tether Hide contributors
+
+This product includes software developed by the Android Open Source Project
+(https://source.android.com/).
+
+src/aosp/ and src/offload.c are derived from
+packages/modules/Connectivity/bpf/progs in the Android Open Source Project,
+Copyright (C) 2020 The Android Open Source Project, licensed under the
+Apache License, Version 2.0.
+
+src/offload.c and src/patches/ contain modifications to that original work.
+The modified sections are marked with "Tether Hide" comments.

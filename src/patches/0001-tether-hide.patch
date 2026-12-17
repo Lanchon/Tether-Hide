@@ -1,0 +1,55 @@
+--- src/aosp/offload.c	2026-12-17 05:45:22.586924110 -0300
++++ src/offload.c	2026-12-17 07:00:46.080756067 -0300
+@@ -96,6 +96,19 @@
+     // IP version must be 6
+     if (ip6->version != 6) TC_PUNT(INVALID_IPV6_VERSION);
+ 
++    // Tether Hide, upstream only: clamp the client hop limit to 64
++    // and add one, so the single decrement that follows (either the offload
++    // fast path below or the kernel's ip6_forward for punted packets) leaves
++    // min(client_hop_limit, 64) on the wire.  This runs before every semantic
++    // check so extension headers, ICMP and control packets are covered too.
++    if (!stream.down) {
++        const uint8_t old_hl = ip6->hop_limit;
++        const uint8_t new_hl = (old_hl > 64) ? 65 : (uint8_t)(old_hl + 1);
++        ip6->hop_limit = new_hl;
++        // 8-bit hops, so ++/-- cancel in the 16-bit CHECKSUM_COMPLETE sum.
++        bpf_csum_update(skb, 0xFFFF - ntohs(old_hl) + ntohs(new_hl));
++    }
++
+     // Cannot decrement during forward if already zero or would be zero,
+     // Let the kernel's stack handle these cases and generate appropriate ICMP errors.
+     if (ip6->hop_limit <= 1) TC_PUNT(LOW_TTL);
+@@ -572,6 +585,32 @@
+     // IP version must be 4
+     if (ip->version != 4) TC_PUNT(INVALID_IPV4_VERSION);
+ 
++    // Tether Hide, upstream only: clamp the client TTL to 64 and add
++    // one, so the single decrement that follows (either the offload fast path
++    // below or the kernel's ip_forward for punted packets) leaves
++    // min(client_ttl, 64) on the wire.  This runs before the IP options,
++    // checksum, fragment and TTL checks so those packets are covered too.
++    if (!stream.down) {
++        const uint8_t old_ttl = ip->ttl;
++        const uint8_t new_ttl = (old_ttl > 64) ? 65 : (uint8_t)(old_ttl + 1);
++        // ttl and protocol are one 16-bit big-endian word for the checksum.
++        const __be16 old_word = *(__be16 *)&ip->ttl;
++        const __be16 new_word = (old_word & htons(0x00ff)) |
++                                htons((__u16)new_ttl << 8);
++
++        bpf_l3_csum_replace(skb, l2_header_size + IP4_OFFSET(check),
++                            old_word, new_word, sizeof(__be16));
++        bpf_skb_store_bytes(skb, l2_header_size + IP4_OFFSET(ttl),
++                            &new_word, sizeof(__be16), 0);
++
++        // the helpers above invalidate packet pointers
++        data = (void*)(long)skb->data;
++        data_end = (void*)(long)skb->data_end;
++        eth = is_ethernet ? data : NULL;
++        ip = is_ethernet ? (void*)(eth + 1) : data;
++        if (data + l2_header_size + sizeof(*ip) > data_end) return TC_ACT_PIPE;
++    }
++
+     // We cannot handle IP options, just standard 20 byte == 5 dword minimal IPv4 header
+     if (ip->ihl != 5) TC_PUNT(HAS_IP_OPTIONS);
+ 

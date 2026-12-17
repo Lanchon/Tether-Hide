@@ -1,0 +1,3 @@
+# Copy this file to config.sh and set LINEAGEOS_DIR to the AOSP/LineageOS
+# checkout that provides the clang toolchain and the bionic UAPI headers.
+LINEAGEOS_DIR="/path/to/aosp-or-lineageos/source"

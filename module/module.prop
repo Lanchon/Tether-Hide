@@ -1,0 +1,6 @@
+id=tether-hide
+name=Tether Hide
+version=v1
+versionCode=1
+author=Lanchon
+description=Mask tethered traffic as phone-originated by forging the IPv4 TTL / IPv6 hop limit. Requires Hybrid Mount 6.2.6+ (VFS) on APatch or KernelSU and tethering hardware acceleration enabled.
